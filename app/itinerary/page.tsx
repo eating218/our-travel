@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import {BookingCard, SegmentCard, testItems} from "../components/ItineraryExtras";
+import {buildTransportSegments} from "../../lib/transportPlanner";
+import { createDerivedDays, resolveItineraryDay } from "../../lib/itineraryUtils";
 import { TRAVEL_DAY_IMAGES } from "../components/travelDayImages";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -12,7 +16,6 @@ import {
 
 import {
   tripData,
-  TripDay,
   TripItem,
 } from "../../data/tripData";
 
@@ -46,185 +49,6 @@ import SightseeingSheet from "../components/SightseeingSheet";
 // ========================================
 // DATE HELPERS
 // ========================================
-
-function addDaysToDate(
-  dateString: string,
-  daysToAdd: number
-) {
-  const parts =
-    dateString
-      .split("-")
-      .map(Number);
-
-
-  if (
-    parts.length !== 3 ||
-    parts.some(
-      (part) =>
-        !Number.isFinite(part)
-    )
-  ) {
-    return dateString;
-  }
-
-
-  const [
-    year,
-    month,
-    day,
-  ] = parts;
-
-
-  // 使用 UTC 做純日期運算，
-  // 避免 DST / timezone 造成日期偏移。
-  const date =
-    new Date(
-      Date.UTC(
-        year,
-        month - 1,
-        day
-      )
-    );
-
-
-  date.setUTCDate(
-    date.getUTCDate() +
-      daysToAdd
-  );
-
-
-  const nextYear =
-    date.getUTCFullYear();
-
-  const nextMonth =
-    String(
-      date.getUTCMonth() + 1
-    ).padStart(
-      2,
-      "0"
-    );
-
-  const nextDay =
-    String(
-      date.getUTCDate()
-    ).padStart(
-      2,
-      "0"
-    );
-
-
-  return `${nextYear}-${nextMonth}-${nextDay}`;
-}
-
-
-// ========================================
-// DERIVE ITINERARY DAYS
-// ========================================
-
-function createDerivedDays(
-  startDate: string,
-  endDate: string
-): TripDay[] {
-
-  const start =
-    new Date(
-      `${startDate}T00:00:00`
-    );
-
-  const end =
-    new Date(
-      `${endDate}T00:00:00`
-    );
-
-
-  const difference =
-    end.getTime() -
-    start.getTime();
-
-
-  const totalDays =
-    Math.floor(
-      difference /
-        (
-          1000 *
-          60 *
-          60 *
-          24
-        )
-    ) + 1;
-
-
-  if (
-    !Number.isFinite(
-      totalDays
-    ) ||
-    totalDays <= 0
-  ) {
-    return [];
-  }
-
-
-  return Array.from(
-    {
-      length:
-        totalDays,
-    },
-    (
-      _,
-      index
-    ) => {
-
-      const dayNumber =
-        index + 1;
-
-
-      const baseDay =
-        tripData.days.find(
-          (day) =>
-            day.day ===
-            dayNumber
-        );
-
-
-      if (
-        baseDay
-      ) {
-
-        return {
-          ...baseDay,
-
-          date:
-            addDaysToDate(
-              startDate,
-              index
-            ),
-        };
-      }
-
-
-      return {
-        day:
-          dayNumber,
-
-        date:
-          addDaysToDate(
-            startDate,
-            index
-          ),
-
-        title:
-          "自由行程",
-
-        subtitle:
-          "尚未安排",
-
-        items:
-          [],
-      };
-
-    }
-  );
-}
 
 // ========================================
 // ITINERARY PAGE
@@ -309,6 +133,7 @@ export default function ItineraryPage() {
   // ========================================
 
   const {
+    isLoaded: itineraryLoaded,
     customItemsByDay,
     baseItemOverrides,
     hiddenBaseItemIds,
@@ -470,7 +295,7 @@ export default function ItineraryPage() {
 
     if (
       !now ||
-      !tripSettingsLoaded
+      !tripSettingsLoaded || !itineraryLoaded
     ) {
       return;
     }
@@ -681,82 +506,8 @@ export default function ItineraryPage() {
   // VISIBLE BASE ITEMS
   // ========================================
 
-  const visibleBaseItems =
-    tripData.days.flatMap(
-      (sourceDay) =>
-
-        sourceDay.items.flatMap(
-          (item) => {
-
-            if (
-              hiddenBaseItemIds.includes(
-                item.id
-              )
-            ) {
-              return [];
-            }
-
-
-            const override =
-              baseItemOverrides[
-                item.id
-              ];
-
-
-            const targetDay =
-              override?.day ??
-              sourceDay.day;
-
-
-            if (
-              targetDay !==
-              baseCurrentDay.day
-            ) {
-              return [];
-            }
-
-
-            return [
-              override?.item ??
-                item,
-            ];
-
-          }
-        )
-    );
-
-
-  // ========================================
-  // CUSTOM ITEMS
-  // ========================================
-
-  const customItems =
-    customItemsByDay[
-      baseCurrentDay.day
-    ] ?? [];
-
-
-  // ========================================
-  // CURRENT DAY
-  // ========================================
-
-  const currentDay: TripDay = {
-    ...baseCurrentDay,
-
-    items: [
-      ...visibleBaseItems,
-      ...customItems,
-    ].sort(
-      (
-        a,
-        b
-      ) =>
-        a.startTime.localeCompare(
-          b.startTime
-        )
-    ),
-  };
-
+  const currentDay = resolveItineraryDay(baseCurrentDay, customItemsByDay, baseItemOverrides, hiddenBaseItemIds);
+  const segments = buildTransportSegments(currentDay);
 
   // ========================================
   // ITEM SOURCE
@@ -1242,6 +993,7 @@ export default function ItineraryPage() {
           </div>
 
 
+          {currentDay.day===3 && <div className="mb-3 flex gap-2 text-xs"><button className="rounded-xl border p-2" disabled={currentDay.items.length>0} onClick={()=>testItems.forEach(item=>addCustomItem(3,item))}>載入測試行程（空白日限定）</button><button className="rounded-xl border p-2" onClick={()=>currentDay.items.filter(item=>item.id.startsWith("demo-transport-v21-")).forEach(item=>deleteCustomItem(3,item.id))}>移除本日測試行程</button></div>}
           {currentDay.items.length >
           0 ? (
 
@@ -1251,6 +1003,7 @@ export default function ItineraryPage() {
                 index
               ) => (
 
+                <Fragment key={item.id}>
                 <ItineraryItem
                   key={
                     item.id
@@ -1292,6 +1045,9 @@ export default function ItineraryPage() {
                     handleDeleteItem
                   }
                 />
+                <BookingCard key={JSON.stringify([item.id,currentDay.date,item.location,item.name,item.startTime])} item={item} date={currentDay.date}/>
+                {segments.filter(s=>s.from.id===item.id).map(s=><SegmentCard key={s.id} segment={s} date={currentDay.date}/>)}
+                </Fragment>
 
               )
             )

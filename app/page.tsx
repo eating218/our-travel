@@ -16,6 +16,7 @@ import { allocateExpenseShares } from "../lib/expenseShareAllocation";
 import { tripData } from "../data/tripData";
 
 import { useTripSettings } from "../hooks/useTripSettings";
+import BookingReminder from "./components/BookingReminder";
 
 // ========================================
 // QUICK TOOLS
@@ -31,7 +32,7 @@ const quickTools = [
   {
     icon: "train",
     name: "交通",
-    href: "#",
+    href: "/transport",
   },
 
   {
@@ -560,6 +561,10 @@ export default function Home() {
 
         <WeatherAdviceBar />
 
+        {/* 門票及預約提醒 */}
+        <div className="mt-3">
+          <BookingReminder />
+        </div>
 
         {/* ========================================
             TRAVEL TOOLS
