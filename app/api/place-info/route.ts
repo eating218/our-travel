@@ -83,6 +83,21 @@ function directHours(pages:Page[], date:string, time:string){
  const conflict=valid?(h*60+min>=open&&h*60+min<end?'預定時間符合一般開放時間；':'預定時間不在一般開放時間內；')+'特殊行事及實際日期仍須確認。':'待確認';
  return {url:page.url,hours:fmt(oh,om)+'～'+fmt(ch,cm)+'（7、8月閉門 '+fmt(sh,sm)+'；特殊行事另確認）',conflict};
 }
+// Manually reviewed secondary-source snapshots; never presented as live prices.
+const reviewedPrices = [
+ {url:'https://www.saikoku33.gr.jp/place/16',title:'西國三十三所札所會（票價參考）',adult:500,student:200,reviewedAt:'2026-12-09',tier:3},
+ {url:'https://www.keihan.co.jp/visiting/spot/detail/055.html',title:'京阪集團（2026年3月票價資料）',adult:500,student:200,reviewedAt:'2026-12-09',tier:3}
+];
+function applyReviewedPrice(out:Record<string,string>, sources:{url:string;title:string}[], fieldSources:Record<string,string>, people:number, noDiscount:boolean){
+ if(out.price!=='待確認'||!['unknown','paid'].includes(out.ticket))return;
+ const first=reviewedPrices[0];
+ if(!first||reviewedPrices.length<2||reviewedPrices.some(p=>p.adult!==first.adult||p.student!==first.student))return;
+ sources.push(...reviewedPrices.map(({url,title})=>({url,title})));
+ out.ticket='paid';
+ out.price=`成人 ¥${first.adult}；小學及國中生 ¥${first.student}（參考資料，${first.reviewedAt} 查閱；非即時票價，2027年仍須確認）`;
+ fieldSources.price=first.url;fieldSources.ticket=first.url;
+ if(noDiscount)out.group=`無團體門票折扣；${people} 人預估 ¥${(first.adult*people).toLocaleString('en-US')}（假設全為成人，依參考票價計算）。`;
+}
 export async function POST(req:NextRequest){
  if(process.env.PLACE_SEARCH_FREE_TIER!=='true'||!process.env.GEMINI_API_KEY)return NextResponse.json({error:'尚未啟用免費搜尋'},{status:503});
  try{
@@ -126,6 +141,7 @@ export async function POST(req:NextRequest){
    if(noDiscount){out.group='無團體門票折扣；一般成人總額依成人票價 × '+b.people+' 人計算（假設全為成人）。';fieldSources.group=noDiscount.url;}
    const regular=directHours(pages,b.date,b.time);
    if(regular){out.hours=regular.hours;fieldSources.hours=regular.url;if(out.conflict==='待確認'&&regular.conflict!=='待確認'){out.conflict=regular.conflict;fieldSources.conflict=regular.url;}}
+   applyReviewedPrice(out,sources,fieldSources,b.people,Boolean(noDiscount));
    console.log('[官方資料分析]',out,fieldSources);
    return result({...out,sources,fieldSources,...(analysisWarning?{analysisWarning}:{})});
   }finally{busy=false;}
