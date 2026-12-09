@@ -66,15 +66,20 @@ export function SegmentCard({segment:s,date=''}:{segment:ReturnType<typeof build
  </div>;
 }
 
-function ManualBookingCard({item,date}:{item:TripItem;date:string}) {
+function ManualBookingCard({item,date,saved}:{item:TripItem;date:string;saved:ReturnType<typeof useLocalRecord<{note:string;ticket:string;need:string}>>}) {
  const key='our-travel-booking-v21:'+JSON.stringify([item.id,date,item.location?.mapQuery,item.location?.address,item.name,item.startTime]);
- const people=useGroupSize();
  const defaults={need:'unknown',status:'pending',note:'',ticket:'unknown',price:'',count:'0',source:''};
  const {value:record,update,ready,error}=useLocalRecord(key,defaults);
- if(item.type==='transport')return null;
- return <details className="mb-2 ml-8 rounded-xl border border-[#E8DFD1] bg-white p-2 text-xs text-[#8C5D00]"><summary className="cursor-pointer">手動確認 · {record.ticket==='paid'?'需購票 · ':record.ticket==='free'?'免費 · ':record.ticket==='partial'?'部分收費 · ':'門票待確認 · '}{({unknown:'預約需求待確認',required:'必須預約',recommended:'建議預約',none:'無須預約'} as Record<string,string>)[record.need]} · {record.status==='booked'?'已預約':record.status==='waiting'?'候補中':record.status==='none'?'不需預約':'尚未預約'}</summary><div className="mt-2 grid gap-2"><label>預約需求（手動確認）<select disabled={!ready} className="ml-2 rounded border p-1" value={record.need} onChange={e=>update({need:e.target.value})}><option value="unknown">待確認</option><option value="required">必須預約</option><option value="recommended">建議預約</option><option value="none">無須預約</option></select></label><label>我的預約狀態<select disabled={!ready} className="ml-2 rounded border p-1" value={record.status} onChange={e=>update({status:e.target.value})}><option value="pending">尚未預約</option><option value="booked">已預約</option><option value="waiting">候補中</option><option value="none">不需預約</option></select></label><label>門票需求<select disabled={!ready} value={record.ticket} onChange={e=>update({ticket:e.target.value})} className="ml-2 rounded border p-1"><option value="unknown">待查詢</option><option value="free">免費</option><option value="paid">付費</option><option value="partial">部分收費</option></select></label><label>每人票價 ¥<input disabled={!ready} type="number" min="0" className="ml-2 w-24 rounded border p-1" value={record.price} onChange={e=>update({price:e.target.value})}/></label><label>已購票／預約人數<input disabled={!ready} type="number" min="0" max={people} className="ml-2 w-20 rounded border p-1" value={record.count} onChange={e=>update({count:String(Math.min(people,Math.max(0,Math.floor(Number(e.target.value)||0))))})}/> / {people}</label><label>官方資料來源<input disabled={!ready} className="w-full rounded border p-2" value={record.source} onChange={e=>update({source:e.target.value})}/></label><a className="underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/search?q=${encodeURIComponent((item.location?.mapQuery||item.name)+' 公式 入場料 予約')}`}>搜尋官方門票及預約資訊</a><textarea disabled={!ready} className="rounded border p-2" placeholder="預約編號、官方來源、備註" value={record.note} onChange={e=>update({note:e.target.value})}/>{error&&<p>本機儲存失敗</p>}</div></details>;
+ return <details className="mt-2 border-t border-[#E8DFD1] pt-2 text-xs text-[#8C5D00]">
+  <summary className="cursor-pointer">預約及備註</summary>
+  <div className="mt-2 grid gap-3">
+   <label>預約狀態<select disabled={!ready} className="mt-1 block w-full rounded border p-2" value={record.status} onChange={e=>update({status:e.target.value})}><option value="pending">尚未預約</option><option value="booked">已完成預約</option><option value="none">不需預約</option>{record.status==='waiting'&&<option value="waiting">候補中（既有紀錄）</option>}</select></label>
+   <label>預約備註（選填）<textarea disabled={!ready} className="mt-1 block w-full rounded border p-2" rows={2} placeholder="預約編號、預約時間、取票方式" value={record.note} onChange={e=>update({note:e.target.value})}/></label>
+   <label>一般備註（選填）<textarea disabled={!saved.ready} className="mt-1 block w-full rounded border p-2" rows={3} placeholder="注意事項、景點提醒等" value={saved.value.note} onChange={e=>saved.update({note:e.target.value})}/></label>
+   {(error||saved.error)&&<p role="status">本機儲存失敗</p>}
+  </div>
+ </details>;
 }
-
 
 type PlaceInfo={ticket:string;need:string;price:string;group:string;hours:string;closed:string;lastEntry:string;conflict:string;diet:string;booking:string;sources:{url:string;title:string}[];queries:string[];checkedAt:string};
 const placeRequests=new Map<string,Promise<PlaceInfo>>();
@@ -100,7 +105,7 @@ export function BookingCard({item,date}:{item:TripItem;date:string}){
  useEffect(()=>{
   if(!enabled)return;let active=true;let previous:PlaceInfo|null=null;
   try{const raw=localStorage.getItem(key);if(raw){const parsed=JSON.parse(raw) as PlaceInfo;if(parsed&&usable(parsed))previous=parsed;}}catch{}
-  setState({key,data:previous,message:previous?'已儲存資料，出遊前請確認':'',loading:false});
+  setState({key,data:previous,message:previous?(navigator.onLine?'已儲存至本機':'目前離線，顯示已儲存資料'):'',loading:false});
   if(attempt===0&&previous)return;
   if(!navigator.onLine){setState({key,data:previous,message:'目前離線'+(previous?'，顯示已儲存資料':''),loading:false});return;}
   setState({key,data:previous,message:'',loading:true});
@@ -119,7 +124,8 @@ export function BookingCard({item,date}:{item:TripItem;date:string}){
  if(item.type==='transport')return null;
  const current=state?.key===key?state:null;const d=current?.data;
  const n:Record<string,string>={required:'必須預約',recommended:'建議預約',none:'無須預約',unknown:'待確認'};
- const price=d?.ticket==='free'?'免費':known(d?.price)?d!.price:'待確認';
+ const price=d?.ticket==='free'?'免費':known(d?.price)?d!.price.replace(/（參考資料，\d{4}-\d{2}-\d{2} 查閱；非即時票價，2027年仍須確認）$/, '').trim():'待確認';
+ const priceDate=d?.price?.match(/參考資料，(\d{4}-\d{2}-\d{2}) 查閱/)?.[1];
  return <div className="ml-8 mb-2 text-xs text-[#8C5D00]">
   <details className="rounded-xl border border-[#E8DFD1] bg-white p-3">
    <summary className="cursor-pointer font-semibold">🎫 門票及預約資訊</summary>
@@ -129,14 +135,15 @@ export function BookingCard({item,date}:{item:TripItem;date:string}){
     <p><span className="font-bold">營業時間：</span>{known(d?.hours)?d!.hours:'待確認'}</p>
     {known(d?.closed)&&<p>公休：{d!.closed}</p>}
     {known(d?.lastEntry)&&<p>最後入場：{d!.lastEntry}</p>}
-    {d?.checkedAt&&<p className="text-[10px] text-[#938B82]">查詢日期：{d.checkedAt.slice(0,10)}｜出遊前仍須確認</p>}
-    {current?.message&&<p role="status">{current.message}</p>}
+    {d?.checkedAt&&<p className="text-[10px] text-[#938B82]">{priceDate?`票價參考：${priceDate}（非即時）`:`查詢日期：${d.checkedAt.slice(0,10)}`}｜出遊前請確認</p>}
+    {current?.message&&<p className="text-[11px] text-[#756B60]" role="status">{current.message}</p>}
     {!enabled&&<p>請確認具體景點／餐廳</p>}
+     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
     {enabled&&<button type="button" disabled={current?.loading} className="text-left underline text-[#8C5D00] disabled:opacity-50" onClick={()=>setAttempt(x=>x+1)}>{current?.loading?'查詢中…':'重新查詢'}</button>}
-    <textarea className="w-full rounded border p-2" disabled={!saved.ready} value={saved.value.note} onChange={e=>saved.update({note:e.target.value})} placeholder="離線備註（選填）"/>
-    {saved.error&&<p>本機儲存失敗</p>}
+      <a className="underline text-[#8C5D00]" href={"https://www.google.com/search?q="+encodeURIComponent([identity.name,identity.address||identity.query,item.type==='food'?'営業時間 予約':'入場料 拝観料 営業時間 予約'].filter(Boolean).join(' '))} target="_blank" rel="noopener noreferrer">Google 搜尋 ↗</a>
+     </div>
    </div>
+   <ManualBookingCard item={item} date={date} saved={saved}/>
   </details>
-  <ManualBookingCard item={item} date={date}/>
  </div>;
 }

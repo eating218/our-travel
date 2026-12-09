@@ -98,6 +98,19 @@ function applyReviewedPrice(out:Record<string,string>, sources:{url:string;title
  fieldSources.price=first.url;fieldSources.ticket=first.url;
  if(noDiscount)out.group=`無團體門票折扣；${people} 人預估 ¥${(first.adult*people).toLocaleString('en-US')}（假設全為成人，依參考票價計算）。`;
 }
+// Reviewed reference records. No paid grounding or arbitrary URL fetching.
+const reviewedPlaces = [
+ {aliases:['八坂神社','京都八坂神社','Yasaka Shrine','Yasaka Jinja'],ticket:'free',price:'免費（一般參拜）',hours:'24 小時開放（社務所 09:00～17:00）',need:'unknown',sources:[{url:'https://www.kyoto-kankou.or.jp/info_search/105',title:'京都府觀光連盟'},{url:'https://www.yasaka-jinja.or.jp/access/',title:'八坂神社官方網站'}]},
+ {aliases:['金閣寺','鹿苑寺','京都金閣寺','Kinkakuji','Kinkaku-ji','Golden Pavilion'],ticket:'paid',price:'成人（高中生以上）¥500；小學及國中生 ¥300',hours:'09:00～17:00',need:'unknown',sources:[{url:'https://www.shokoku-ji.jp/kinkakuji/access/',title:'金閣寺官方參拜資訊'}]},
+ {aliases:['二年坂','三年坂','二寧坂','産寧坂','產寧坂','二年坂三年坂','三年坂二年坂','二寧坂産寧坂','Ninenzaka','Sannenzaka'],ticket:'free',price:'免費（街道散策）',hours:'24 小時可散策；各店營業時間不同',need:'none',sources:[{url:'https://funjapo.com/sightseen/detail-97/',title:'FunJapo 京都觀光資訊'},{url:'https://ja.kyoto.travel/area/area06.php',title:'京都市官方觀光資訊'}]}
+];
+const referenceDate='2026-12-09';
+function matchReviewed(name:string,context:string){
+ if(!['京都','kyoto','東山区','東山區','higashiyama'].some(x=>context.includes(x)))return undefined;
+ const normalized=normalize(name).replace(/[／/、＆&]/g,'');
+ return reviewedPlaces.find(p=>p.aliases.some(a=>normalize(a)===normalized));
+}
+
 export async function POST(req:NextRequest){
  if(process.env.PLACE_SEARCH_FREE_TIER!=='true'||!process.env.GEMINI_API_KEY)return NextResponse.json({error:'尚未啟用免費搜尋'},{status:503});
  try{
@@ -111,7 +124,12 @@ export async function POST(req:NextRequest){
   console.log('[景點辨識]',{name,address:b.address,query:b.query,people:b.people,normalizedName,matchedName,matchedLocation,context});
   if(!matchedName||!matchedLocation){
    console.warn('[景點辨識未通過]',{name,matchedName,matchedLocation});
-   return result({booking:'尚未建立此地點的可信官方來源，請手動確認。'});
+   const ref=matchReviewed(name,context);
+    if(ref){
+     const fieldSources={ticket:ref.sources[0].url,price:ref.sources[0].url,hours:ref.sources[ref.aliases[0]==='八坂神社'?1:0].url,...(ref.need==='none'?{need:ref.sources[1].url}:{})};
+     return result({ticket:ref.ticket,price:ref.price+'（參考資料，'+referenceDate+' 查閱；非即時）',hours:ref.hours,need:ref.need,booking:ref.need==='none'?'一般街道散策無須預約':'待確認',sources:ref.sources,fieldSources,checkedAt:referenceDate+'T00:00:00+08:00',referenceDate});
+    }
+    return result({booking:'尚未建立此地點的可信來源，請手動確認。'});
   }
   const fallback=[{url:pilot.url,title:'清水寺官方網站（入口）'}];
   if(busy)return NextResponse.json({error:'已有景點正在查詢，請稍後再試'},{status:429});
