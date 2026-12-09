@@ -1,7 +1,10 @@
 "use client";
+import PlaceSearch, { type PlaceIdentity } from "./PlaceSearch";
+
 
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -180,11 +183,15 @@ export default function AddItinerarySheet({
   // RESET
   // ========================================
 
+  const [identity, setIdentity] = useState<PlaceIdentity>();
+  const aiToken = useRef(0);
   useEffect(() => {
+    aiToken.current++;
     if (!isOpen) {
       return;
     }
 
+    setIdentity(undefined);
     setType("sightseeing");
     setName("");
     setDetail("");
@@ -220,6 +227,8 @@ export default function AddItinerarySheet({
   // ========================================
 
   async function handleAiLookup() {
+    if (!identity) { setAiError("請先確認景點身分"); return; }
+    const token = ++aiToken.current;
     const cleanName =
       name.trim();
 
@@ -248,7 +257,7 @@ export default function AddItinerarySheet({
 
             body: JSON.stringify({
               name:
-                cleanName,
+                identity.name,
 
               address:
                 address.trim(),
@@ -269,27 +278,9 @@ export default function AddItinerarySheet({
         );
       }
 
+      if (token !== aiToken.current) return;
       const result =
         data.result;
-
-      // 名稱保留使用者輸入優先。
-      // 只有目前名稱為空才由 AI 填。
-      if (
-        !name.trim() &&
-        result.placeName
-      ) {
-        setName(
-          result.placeName
-        );
-      }
-
-      // 地址若 AI 有找到，
-      // 可以直接填入，使用者仍能修改。
-      if (result.address) {
-        setAddress(
-          result.address
-        );
-      }
 
       setOpeningHours(
         result.openingHours ||
@@ -340,13 +331,14 @@ export default function AddItinerarySheet({
 
       setHasAiResult(true);
     } catch (error) {
+      if (token !== aiToken.current) return;
       setAiError(
         error instanceof Error
           ? error.message
           : "景點資料查找失敗，請稍後再試。"
       );
     } finally {
-      setIsAiLoading(false);
+      if (token === aiToken.current) setIsAiLoading(false);
     }
   }
 
@@ -484,7 +476,8 @@ export default function AddItinerarySheet({
         : {}),
 
       location: {
-        name: cleanName,
+        name: identity?.name || cleanName,
+        ...(identity ? { identity } : {}),
 
         ...(cleanAddress
           ? {
@@ -494,8 +487,7 @@ export default function AddItinerarySheet({
           : {}),
 
         mapQuery:
-          cleanAddress ||
-          cleanName,
+          [identity?.name || cleanName, cleanAddress].filter(Boolean).join(" "),
       },
     };
 
@@ -579,7 +571,9 @@ export default function AddItinerarySheet({
                         option.type
                       }
                       type="button"
+                      disabled={isAiLoading}
                       onClick={() => {
+                        setIdentity(undefined); setHasAiResult(false); setOpeningHours(""); setClosedDays(""); setIntroduction(""); setHighlights(""); setStory(""); setTips(""); setSourceName(""); setSourceUrl(""); setCheckedAt("");
                         setType(
                           option.type
                         );
@@ -618,10 +612,12 @@ export default function AddItinerarySheet({
             </FieldLabel>
 
             <input
+              disabled={isAiLoading}
               value={name}
               onChange={(
                 event
               ) => {
+                setIdentity(undefined); setHasAiResult(false); setOpeningHours(""); setClosedDays(""); setIntroduction(""); setHighlights(""); setStory(""); setTips(""); setSourceName(""); setSourceUrl(""); setCheckedAt("");
                 setName(
                   event.target
                     .value
@@ -644,6 +640,8 @@ export default function AddItinerarySheet({
               className="mt-2 h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-800 outline-none transition focus:border-slate-400"
             />
           </section>
+
+          {type !== "transport" && !isAiLoading && <PlaceSearch name={name} address={address} identity={identity} onSelect={p=>{ setIdentity(undefined); setHasAiResult(false); setOpeningHours(""); setClosedDays(""); setIntroduction(""); setHighlights(""); setStory(""); setTips(""); setSourceName(""); setSourceUrl(""); setCheckedAt(""); setIdentity(p); setAddress(p.address); }} />}
 
           {/* DETAIL */}
 
@@ -713,6 +711,8 @@ export default function AddItinerarySheet({
             </div>
           </section>
 
+          <details className="mt-5 rounded-2xl border border-slate-200 px-3 py-3">
+            <summary className="cursor-pointer text-sm font-bold text-slate-600">更多設定（地址／景點資訊）</summary>
           {/* ADDRESS */}
 
           <section className="mt-5">
@@ -721,19 +721,17 @@ export default function AddItinerarySheet({
             </FieldLabel>
 
             <input
+              disabled={isAiLoading}
               value={address}
               onChange={(
                 event
-              ) =>
-                setAddress(
-                  event.target
-                    .value
-                )
+              ) => { setIdentity(undefined); setHasAiResult(false); setOpeningHours(""); setClosedDays(""); setIntroduction(""); setHighlights(""); setStory(""); setTips(""); setSourceName(""); setSourceUrl(""); setCheckedAt(""); setAddress(event.target.value); }
               }
               placeholder="選填，也可只填景點名稱"
               className="mt-2 h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-800 outline-none transition focus:border-slate-400"
             />
           </section>
+
 
           {/* SIGHTSEEING */}
 
@@ -750,7 +748,7 @@ export default function AddItinerarySheet({
                 </h3>
 
                 <p className="mt-1 text-[11px] leading-5 text-amber-700">
-                  可以自己填，也可以讓 AI 搜尋後再修改。
+                  可手動填寫；確認地點後可使用 AI 產生參考介紹，仍需核對。
                 </p>
               </div>
 
@@ -760,14 +758,14 @@ export default function AddItinerarySheet({
                 type="button"
                 disabled={
                   isAiLoading ||
-                  !name.trim()
+                  !identity || !name.trim()
                 }
                 onClick={
                   handleAiLookup
                 }
                 className={`mt-4 flex h-12 w-full items-center justify-center rounded-xl text-xs font-bold transition ${
                   isAiLoading ||
-                  !name.trim()
+                  !identity || !name.trim()
                     ? "cursor-not-allowed bg-amber-100 text-amber-400"
                     : "bg-amber-900 text-white active:scale-[0.99]"
                 }`}
@@ -963,6 +961,7 @@ export default function AddItinerarySheet({
             </section>
           )}
 
+          </details>
           {/* SUBMIT */}
 
           <button

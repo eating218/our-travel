@@ -17,6 +17,10 @@ export type PlaceInfoSource = {
   checkedAt: string;
 };
 
+
+export type PlaceIdentity = {id:string; name:string; address:string; lat:number; lon:number; country:string; region:string; city:string; kind:string; provider:'geoapify'; confirmedAt:string};
+
+
 export type TripItem = {
   id: string;
   type: TripItemType;
@@ -35,6 +39,7 @@ export type TripItem = {
   placeInfoSource?: PlaceInfoSource;
 
   location?: {
+    identity?: PlaceIdentity;
     name: string;
     address?: string;
     mapQuery: string;

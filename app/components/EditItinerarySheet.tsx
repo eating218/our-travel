@@ -1,4 +1,6 @@
 "use client";
+import PlaceSearch, { type PlaceIdentity } from "./PlaceSearch";
+
 
 import { useEffect, useState } from "react";
 import { tripData, TripItem, TripItemType } from "../../data/tripData";
@@ -39,9 +41,14 @@ export default function EditItinerarySheet({
   const [openingHours, setOpeningHours] = useState("");
   const [closedDays, setClosedDays] = useState("");
 
+  const [identity,setIdentity] = useState<PlaceIdentity>();
+  const [placeChanged,setPlaceChanged] = useState(false);
+  function invalidatePlace(){setIdentity(undefined);setPlaceChanged(true);setOpeningHours("");setClosedDays("");}
   useEffect(() => {
     if (!isOpen || !item) return;
 
+    setIdentity(item.location?.identity);
+    setPlaceChanged(false);
     setDay(currentDay);
     setType(item.type);
     setName(item.name);
@@ -100,20 +107,13 @@ export default function EditItinerarySheet({
             undefined
             : undefined,
 
-        location: cleanAddress
-        ? {
-            name:
-                currentItem.location
-                ?.name ??
-                cleanName,
-
-            address:
-                cleanAddress,
-
-            mapQuery:
-                cleanAddress,
-            }
-        : currentItem.location,
+        ...(placeChanged ? {guide:undefined, placeInfoSource:undefined} : {}),
+        location: !placeChanged ? currentItem.location : {
+          name: identity?.name || cleanName,
+          address: cleanAddress || undefined,
+          mapQuery: [identity?.name || cleanName,cleanAddress].filter(Boolean).join(" "),
+          ...(identity ? {identity} : {}),
+        },
     };
 
     onSave(
@@ -180,7 +180,7 @@ export default function EditItinerarySheet({
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setType(option.value)}
+                onClick={() => {if(type !== option.value) invalidatePlace();setType(option.value);}}
                 className={`rounded-xl px-2 py-3 text-center transition active:scale-95 ${
                   type === option.value
                     ? "bg-slate-900 text-white"
@@ -198,10 +198,12 @@ export default function EditItinerarySheet({
           <FieldLabel>名稱</FieldLabel>
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {invalidatePlace();setName(event.target.value);}}
             className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-sm text-slate-800 outline-none focus:border-slate-400"
           />
         </div>
+
+        {type !== "transport" && <PlaceSearch name={name} address={address} identity={identity} onSelect={p=>{invalidatePlace();setIdentity(p);setAddress(p.address);}} />}
 
         <div className="mt-4">
           <FieldLabel>補充說明</FieldLabel>
@@ -235,15 +237,18 @@ export default function EditItinerarySheet({
           </div>
         </div>
 
+        <details className="mt-5 rounded-2xl border border-slate-200 px-3 py-3">
+          <summary className="cursor-pointer text-sm font-bold text-slate-600">更多設定（地址／景點資訊）</summary>
         <div className="mt-4">
           <FieldLabel>地址 / 地點</FieldLabel>
           <input
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => {invalidatePlace();setAddress(event.target.value);}}
             placeholder="地址或可供 Google Maps 搜尋的地點"
             className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-sm text-slate-800 outline-none focus:border-slate-400"
           />
         </div>
+
 
         {type === "sightseeing" && (
           <div className="mt-5 rounded-2xl bg-amber-50 p-4">
@@ -284,6 +289,7 @@ export default function EditItinerarySheet({
           </div>
         )}
 
+        </details>
         <div className="mt-7 flex gap-3">
           <button
             type="button"
