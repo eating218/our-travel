@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PlaceGuideCard from "../components/PlaceGuideCard";
 import {BookingCard, SegmentCard, testItems} from "../components/ItineraryExtras";
 import {buildTransportSegments} from "../../lib/transportPlanner";
 import { createDerivedDays, resolveItineraryDay } from "../../lib/itineraryUtils";
@@ -1045,6 +1046,7 @@ export default function ItineraryPage() {
                     handleDeleteItem
                   }
                 />
+                <PlaceGuideCard key={JSON.stringify([item.id,item.name,item.location,item.type])} item={item}/>
                 <BookingCard key={JSON.stringify([item.id,currentDay.date,item.location,item.name,item.startTime])} item={item} date={currentDay.date}/>
                 {segments.filter(s=>s.from.id===item.id).map(s=><SegmentCard key={s.id} segment={s} date={currentDay.date}/>)}
                 </Fragment>
